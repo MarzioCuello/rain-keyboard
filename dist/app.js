@@ -14,7 +14,7 @@ function updateNotes(){
   states=notes.map(()=>({last:-1e9,above:false,hold:0,score:0,lit:0})); $('keys').replaceChildren(); 
   notes.forEach((n,i)=>{const b=document.createElement('button');b.className='key'+([1,3,6,8,10].includes(n%12)?' sharp':'');b.type='button';b.setAttribute('aria-label',midiName(n));b.innerHTML='<span>'+names[n%12]+'</span><small>'+(Math.floor(n/12)-1)+'</small>';b.addEventListener('pointerdown',e=>{e.preventDefault();unlockAudio().then(()=>hit(i,1,performance.now(),false)).catch(showError)});b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();unlockAudio().then(()=>hit(i,1,performance.now(),false)).catch(showError)}});$('keys').append(b)});prev=null;
 }
-function portraitWanted(){return recordPending||!!recorder||$('framing').value==='portrait'||($('framing').value==='auto'&&window.matchMedia('(orientation: portrait)').matches)}
+function portraitWanted(){return $('framing').value==='portrait'||($('framing').value==='auto'&&window.matchMedia('(orientation: portrait)').matches)}
 function setFrame(portrait){if(portraitFrame===portrait)return;if(portraitFrame!==null)linePresets[portraitFrame?'portrait':'native']=points.map(p=>({...p}));portraitFrame=portrait;points=(linePresets[portrait?'portrait':'native']||defaultLine(mode==='demo',portrait)).map(p=>({...p}));$('screen').parentElement.classList.toggle('portrait',portrait);clearDetection()}
 function resetFrame(){linePresets={};points=defaultLine(mode==='demo',portraitWanted());portraitFrame=portraitWanted();$('screen').parentElement.classList.toggle('portrait',portraitFrame);clearDetection()}
 function unlockAudio(){
@@ -47,7 +47,7 @@ function soundKey(i,midi,velocity,t){
 function hit(i,velocity,t,detected=true){
  if(!states[i])return;
  if(detected){states[i].last=t;count++;$('counter').textContent=count+(count===1?' gota':' gotas')}
- if($('arp').checked)arpeggiate(i,velocity,!detected);
+ if($('arp').checked)arpeggiate(i,velocity,t);
  else soundKey(i,notes[i],velocity,t)
 }
 function setStatus(text,live=false){$('status').textContent=text;$('dot').classList.toggle('live',live);$('stop').disabled=!live&&mode!=='loading';$('camera').disabled=mode==='loading';}
@@ -59,12 +59,12 @@ function stop(){if(recorder)finishRecording();generation++;release();mode='idle'
 async function startCamera(){
   const id=++generation;if(mode==='demo'){linePresets={};points=defaultLine(false,portraitWanted())};release();clearError();mode='loading';setStatus('Solicitando cámara…');try{
     await unlockAudio();
-    if(!navigator.mediaDevices?.getUserMedia)throw new Error('La cámara requiere una página HTTPS abierta en Safari. Abrí el sitio directamente en el navegador.');
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error('La cámara requiere una página HTTPS. Abrí el sitio directamente en el navegador.');
     const fresh=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:60}}});
     if(id!==generation){fresh.getTracks().forEach(t=>t.stop());return}stream=fresh;video.srcObject=stream;video.muted=true;video.playsInline=true;await video.play();if(id!==generation)return;
     mode='camera';clearDetection();setStatus('Cámara en vivo',true);$('hint').textContent='Arrastrá los círculos para ajustar la franja al goteo.';
     stream.getVideoTracks()[0].addEventListener('ended',()=>{if(mode==='camera')stop()});
-  }catch(e){if(id!==generation)return;stop();showError(e.name==='NotAllowedError'?new Error('Permiso de cámara denegado. En Safari, permití la cámara para este sitio y volvé a intentar.'):e)}
+  }catch(e){if(id!==generation)return;stop();showError(e.name==='NotAllowedError'?new Error('Permiso de cámara denegado. En tu navegador, permití la cámara para este sitio y volvé a intentar.'):e)}
 }
 async function startDemo(){generation++;release();clearError();try{await unlockAudio()}catch(e){showError(e);return}mode='demo';resetFrame();drops=Array.from({length:6},(_,i)=>({x:.09+i*.16,y:.1+i*.116,v:.00092,len:.105}));clearDetection();setStatus('Simulación',true);$('hint').textContent='Gotas simuladas · ajustá la escala o la línea.'}
 $('camera').onclick=startCamera;$('demo').onclick=startDemo;$('stop').onclick=stop;$('load').onclick=()=>{unlockAudio().catch(()=>{});$('file').value='';$('file').click()};$('file').onchange=e=>{if(e.target.files[0])startFile(e.target.files[0])};
@@ -77,8 +77,9 @@ canvas.addEventListener('pointermove',e=>{if(drag!==-1)movePoint(pos(e))});
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{drag=-1;clearDetection()});
 function movePoint(p){const other=points[1-drag], band=+$('band').value/100;points[drag]={x:drag===0?clamp(p.x,.01,other.x-.12):clamp(p.x,other.x+.12,.99),y:clamp(p.y,0,1-band)};clearDetection()}
 function lineY(x){const [a,b]=points;return a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x)}
-function centerCrop(w,h,portrait){if(!portrait)return {x:0,y:0,w,h};const ratio=9/16;let cw=w,ch=h;if(w/h>ratio)cw=h*ratio;else ch=w/ratio;return {x:(w-cw)/2,y:(h-ch)/2,w:cw,h:ch}}
-function resize(w,h){const portrait=portraitWanted();setFrame(portrait);const width=portrait?720:Math.min(960,w),height=portrait?1280:Math.max(120,Math.round(width*h/w));if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;prev=null}const aw=portrait?240:400,ah=Math.max(140,Math.round(aw*height/width));if(raw.width!==aw||raw.height!==ah){raw.width=aw;raw.height=ah;prev=null}}
+function landscapeWanted(){return $('framing').value==='landscape'||($('framing').value==='auto'&&!portraitWanted())}
+function centerCrop(w,h,portrait){if(!portrait&&!landscapeWanted())return {x:0,y:0,w,h};const ratio=portrait?9/16:16/9;let cw=w,ch=h;if(w/h>ratio)cw=h*ratio;else ch=w/ratio;return {x:(w-cw)/2,y:(h-ch)/2,w:cw,h:ch}}
+function resize(w,h){const portrait=portraitWanted();setFrame(portrait);const width=portrait?720:landscapeWanted()?1280:Math.min(960,w),height=portrait?1280:landscapeWanted()?720:Math.max(120,Math.round(width*h/w));if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;prev=null}const aw=portrait?240:400,ah=Math.max(140,Math.round(aw*height/width));if(raw.width!==aw||raw.height!==ah){raw.width=aw;raw.height=ah;prev=null}}
 function renderVideo(){const portrait=portraitWanted(),crop=centerCrop(video.videoWidth,video.videoHeight,portrait);resize(crop.w,crop.h);ctx.drawImage(video,crop.x,crop.y,crop.w,crop.h,0,0,canvas.width,canvas.height)}
 function drawDemo(t,dt){
   resize(640,480);const w=canvas.width,h=canvas.height;
@@ -175,16 +176,16 @@ function loop(t){
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearDetection();else if(audio&&audio.state!=='running'&&mode!=='idle')audio.resume().catch(()=>{})});
 window.addEventListener('pagehide',()=>{if(stream)release()});
 function drawRecordOverlay(t){
-  const w=canvas.width,h=canvas.height;ctx.save();const g=ctx.createLinearGradient(0,h*.83,0,h);g.addColorStop(0,'rgba(2,25,45,0)');g.addColorStop(1,'rgba(4,39,60,.88)');ctx.fillStyle=g;ctx.fillRect(0,h*.83,w,h*.17);
-  ctx.textAlign='center';ctx.fillStyle='#d6fbff';ctx.font='600 '+Math.round(w*.034)+'px system-ui';ctx.fillText('Piano de lluvia',w/2,h*.9);ctx.fillStyle='#d8ffaf';ctx.font='700 '+Math.round(w*.063)+'px system-ui';ctx.fillText(recent.slice(0,3).join('  ·  ')||'♪',w/2,h*.946);ctx.font='500 '+Math.round(w*.027)+'px system-ui';ctx.fillStyle='#d7f9ff';const label=$('root').selectedOptions[0].textContent+' · '+$('mode').selectedOptions[0].textContent;ctx.fillText(label,w/2,h*.977);ctx.restore();
+  const w=canvas.width,h=canvas.height,unit=Math.min(w,h*.65);ctx.save();const g=ctx.createLinearGradient(0,h*.83,0,h);g.addColorStop(0,'rgba(2,25,45,0)');g.addColorStop(1,'rgba(4,39,60,.88)');ctx.fillStyle=g;ctx.fillRect(0,h*.83,w,h*.17);
+  ctx.textAlign='center';ctx.fillStyle='#d6fbff';ctx.font='600 '+Math.round(unit*.034)+'px system-ui';ctx.fillText('Piano de lluvia',w/2,h*.9);ctx.fillStyle='#d8ffaf';ctx.font='700 '+Math.round(unit*.063)+'px system-ui';ctx.fillText(recent.slice(0,3).join('  ·  ')||'♪',w/2,h*.946);ctx.font='500 '+Math.round(unit*.027)+'px system-ui';ctx.fillStyle='#d7f9ff';const label=$('root').selectedOptions[0].textContent+' · '+$('mode').selectedOptions[0].textContent;ctx.fillText(label,w/2,h*.977);ctx.restore();
   if(recordStart){const seconds=Math.floor((t-recordStart)/1000);$('recordTime').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')}
 }
-function setRecordUI(active){$('rec').classList.toggle('recording',active);$('rec').textContent=active?'■ Terminar':'● Grabar IG';$('framing').disabled=active;$('recordTime').hidden=!active;$('rec').disabled=false;for(const id of ['camera','demo','load'])$(id).disabled=active}
+function setRecordUI(active){$('rec').classList.toggle('recording',active);$('rec').textContent=active?'■ Terminar':'● Grabar pantalla';$('framing').disabled=active;$('recordTime').hidden=!active;$('rec').disabled=false;for(const id of ['camera','demo','load'])$(id).disabled=active}
 function recorderType(){const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];return types.find(t=>!MediaRecorder.isTypeSupported||MediaRecorder.isTypeSupported(t))||''}
 async function startRecording(){
   clearError();if(mode==='file'&&video.paused){showError('Reproducí el video antes de grabar.');return}if(mode==='idle'||mode==='loading'){showError('Primero activá la cámara, el simulador o un video.');return}
-  if(typeof MediaRecorder==='undefined'||typeof canvas.captureStream!=='function'){showError('Este navegador no permite grabar la vista desde la web. Usá Safari actualizado, o la grabación de pantalla del Centro de control del iPhone.');return}
-  $('rec').disabled=true;recordPending=true;previousFraming=$('framing').value;$('framing').value='portrait';setFrame(true);
+  if(typeof MediaRecorder==='undefined'||typeof canvas.captureStream!=='function'){showError('Este navegador no permite grabar la vista desde la web. Usá la grabación de pantalla de tu dispositivo.');return}
+  $('rec').disabled=true;recordPending=true;previousFraming=$('framing').value;if(previousFraming==='auto')$('framing').value=portraitWanted()?'portrait':'landscape';$('framing').disabled=true;setFrame(portraitWanted());
   try{
     await unlockAudio();if(!recordAudio)throw new Error('No se puede capturar el audio del instrumento en este navegador.');
     // Allow a frame to be drawn at the fixed portrait dimensions before capturing.
@@ -202,5 +203,5 @@ async function startRecording(){
 function finishRecording(){if(recorder&&recorder.state!=='inactive'){ $('rec').disabled=true;try{recorder.stop()}catch(e){showError(e)}}else if(recordPending){recordPending=false;setRecordUI(false)}}
 $('rec').onclick=()=>recorder?finishRecording():startRecording();
 $('share').onclick=async()=>{if(!clip?.size)return;const ext=clip.type.includes('mp4')?'mp4':'webm',file=new File([clip],'piano-de-lluvia.'+ext,{type:clip.type});try{if(navigator.share&&navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:'Piano de lluvia'});return}}catch(e){if(e.name==='AbortError')return}const url=URL.createObjectURL(clip),a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)};
-$('framing').onchange=()=>setFrame(portraitWanted());
+$('framing').onchange=()=>{setFrame(portraitWanted());clearDetection()};
 window.addEventListener('DOMContentLoaded',()=>{updateNotes();requestAnimationFrame(loop)});

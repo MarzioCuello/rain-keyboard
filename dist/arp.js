@@ -1,47 +1,34 @@
-function degreesForArp(index,scale,base,direction,count=3){
- const stride=scale.length===12?1:2;
- const steps=Array.from({length:count},(_,i)=>i*stride*(direction==='down'?-1:1));
- if(direction==='bounce')steps.push(...steps.slice(1,-1).reverse());
- const n=scale.length;
- return steps.map(d=>{
-   const degree=index+d, pos=(degree%n+n)%n;
-   return {degree,midi:base+12*Math.floor(degree/n)+scale[pos]};
- });
-}
-let arpTimer=null, nextDrop=null;
-function cancelArp(){clearTimeout(arpTimer);arpTimer=null;nextDrop=null}
+let arpState=null;
+function cancelArp(){arpState=null}
 function syncArp(){
  cancelArp();
  const enabled=$('arp').checked;
  $('arpOptions').hidden=!enabled;
- const follow=$('arpScale').value==='follow';
- const chromatic=(follow?$('mode').value:$('arpScale').value)==='chromatic';
- $('arpInfo').textContent=enabled?((follow?'Usa la escala del instrumento. ':'Cada gota es la tónica del modo elegido. ')+(chromatic?'Avanza por semitonos.':'Salta un grado entre notas.')+($('direction').value==='bounce'?' La vuelta repite las notas interiores.':'')):'Una nota por gota.';
+ $('arpInfo').textContent=enabled?'La primera gota inicia el arpegio. Una nota más aguda lo hace subir un paso y una más grave lo hace bajar. Si se repite, suena el mismo paso.':'Una nota por gota.';
 }
 $('arp').onchange=syncArp;
 $('arpScale').onchange=syncArp;
 $('arpCount').onchange=cancelArp;
-$('direction').onchange=syncArp;
-$('speed').oninput=()=>$('speedOut').textContent=$('speed').value+' BPM';
-function arpeggiate(index,velocity,manual){
- if(manual)cancelArp();
- if(arpTimer!==null){nextDrop={index,velocity};return}
- const follow=$('arpScale').value==='follow';
- const scale=modes[follow?$('mode').value:$('arpScale').value];
- const phrase=degreesForArp(follow?index:0,scale,follow?notes[0]:notes[index],$('direction').value,Number($('arpCount').value));
- let cursor=0;
- function step(){
-   if(cursor===phrase.length){
-     const pending=nextDrop;cancelArp();
-     if(pending)arpeggiate(pending.index,pending.velocity,false);
-     return
-   }
-   const {degree,midi}=phrase[cursor];
-   const key=follow?((degree%notes.length)+notes.length)%notes.length:
-     (notes.includes(midi)?notes.indexOf(midi):notes.findIndex(n=>(midi-n)%12===0));
-   soundKey(key,midi,velocity*(1-.36*cursor/(phrase.length-1)),performance.now());
-   cursor++;
-   arpTimer=setTimeout(step,15000/Number($('speed').value))
+function arpeggiate(index,velocity,t){
+ const input=notes[index];
+ if(!arpState){
+   const follow=$('arpScale').value==='follow';
+   const scale=modes[follow?$('mode').value:$('arpScale').value];
+   const start=follow?index:0, base=follow?notes[0]:input;
+   const tones=Array.from({length:Number($('arpCount').value)},(_,i)=>{
+     const d=start+i*(scale.length===12?1:2);
+     return base+scale[d%scale.length]+12*Math.floor(d/scale.length);
+   });
+   const span=12*(1+Math.floor((tones[tones.length-1]-input)/12));
+   arpState={previous:input,position:0,tones,span};
  }
- step()
+ const s=arpState,n=s.tones.length;
+ s.position+=Math.sign(input-s.previous);
+ s.previous=input;
+ const cycle=Math.floor(s.position/n);
+ let midi=s.tones[s.position-cycle*n]+cycle*s.span;
+ while(midi>108)midi-=12;
+ while(midi<21)midi+=12;
+ const key=notes.includes(midi)?notes.indexOf(midi):notes.findIndex(note=>(midi-note)%12===0);
+ soundKey(key,midi,velocity,t)
 }

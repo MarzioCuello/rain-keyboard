@@ -66,3 +66,5 @@ input[type=range]{accent-color:#a2fa65}.help,footer{padding:14px 20px;background
 }
 @media(max-width:370px){.stage .controls button{font-size:12px}.pad #reset,.pad #gridToggle{font-size:12px;padding:6px 9px}}
 @media(prefers-reduced-motion:reduce){.water,.pad,.lid i{transition:none}}
+header #framing{order:-1;margin-left:auto;flex:none;width:185px;min-height:42px;font-size:15px}
+@media(max-width:760px){header #framing{width:153px;font-size:14px;min-height:36px;padding:4px 25px 4px 10px}header{gap:5px}header .mark{display:none}header h1{font-size:clamp(17px,5.6vw,23px)}}
