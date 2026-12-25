@@ -54,7 +54,7 @@ function setStatus(text,live=false){$('status').textContent=text;$('dot').classL
 function showError(e){$('error').textContent=e?.message||String(e);$('error').style.display='block'}
 function clearError(){$('error').style.display='none'}
 function clearDetection(){cancelArp();prev=null;lastFrame=-1;lastAnalyze=0;states.forEach(s=>{s.last=-1e9;s.above=false;s.hold=0;s.score=0;s.lit=0});flash=[]}
-function release(){cancelArp();if(stream){stream.getTracks().forEach(track=>track.stop());stream=null}video.pause();video.srcObject=null;video.removeAttribute('src');video.load();if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null}}
+function release(){$('player').hidden=true;$('stop').textContent='Detener';cancelArp();if(stream){stream.getTracks().forEach(track=>track.stop());stream=null}video.pause();video.srcObject=null;video.removeAttribute('src');video.load();if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null}}
 function stop(){if(recorder)finishRecording();generation++;release();mode='idle';clearDetection();setStatus('Listo para empezar');$('hint').textContent='Alineá los extremos verdes con el goteo del toldo.'}
 async function startCamera(){
   const id=++generation;if(mode==='demo'){linePresets={};points=defaultLine(false,portraitWanted())};release();clearError();mode='loading';setStatus('Solicitando cámara…');try{
@@ -66,9 +66,8 @@ async function startCamera(){
     stream.getVideoTracks()[0].addEventListener('ended',()=>{if(mode==='camera')stop()});
   }catch(e){if(id!==generation)return;stop();showError(e.name==='NotAllowedError'?new Error('Permiso de cámara denegado. En Safari, permití la cámara para este sitio y volvé a intentar.'):e)}
 }
-async function startDemo(){generation++;release();clearError();try{await unlockAudio()}catch(e){showError(e);return}mode='demo';resetFrame();drops=[];clearDetection();setStatus('Simulación',true);$('hint').textContent='Gotas simuladas · ajustá la escala o la línea.'}
-async function startFile(file){const id=++generation;linePresets={};points=defaultLine(false,portraitWanted());release();clearError();mode='loading';setStatus('Abriendo video…');try{await unlockAudio();if(id!==generation)return;objectUrl=URL.createObjectURL(file);video.src=objectUrl;video.muted=true;video.playsInline=true;video.loop=true;await video.play();if(id!==generation)return;mode='file';clearDetection();setStatus('Video local (sin audio)',true);$('hint').textContent='Ajustá la franja y escuchá las gotas del video.'}catch(e){if(id!==generation)return;stop();showError(e)}}
-$('camera').onclick=startCamera;$('demo').onclick=startDemo;$('stop').onclick=stop;$('load').onclick=()=>{$('file').value='';$('file').click()};$('file').onchange=e=>{if(e.target.files[0])startFile(e.target.files[0])};
+async function startDemo(){generation++;release();clearError();try{await unlockAudio()}catch(e){showError(e);return}mode='demo';resetFrame();drops=Array.from({length:6},(_,i)=>({x:.09+i*.16,y:.1+i*.116,v:.00092,len:.105}));clearDetection();setStatus('Simulación',true);$('hint').textContent='Gotas simuladas · ajustá la escala o la línea.'}
+$('camera').onclick=startCamera;$('demo').onclick=startDemo;$('stop').onclick=stop;$('load').onclick=()=>{unlockAudio().catch(()=>{});$('file').value='';$('file').click()};$('file').onchange=e=>{if(e.target.files[0])startFile(e.target.files[0])};
 $('reset').onclick=()=>{resetFrame()};$('gridToggle').onclick=()=>{grid=!grid;$('gridToggle').setAttribute('aria-pressed',String(grid));$('gridToggle').textContent=grid?'Ocultar zonas':'Mostrar zonas'};
 ['root','mode','octave','range'].forEach(id=>$(id).addEventListener('change',updateNotes));
 for(const id of ['vol','sustain','sense','band','delay'])$(id).addEventListener('input',()=>{const v=+$(id).value;$(id+'Out').textContent=id==='sustain'?(v/100).toFixed(1).replace('.',',')+' s':id==='delay'?v+' ms':v+'%';if(id==='vol'&&master)master.gain.setTargetAtTime(v/100*.45,audio.currentTime,.02);if(id==='band')clearDetection()});
@@ -83,6 +82,7 @@ function resize(w,h){const portrait=portraitWanted();setFrame(portrait);const wi
 function renderVideo(){const portrait=portraitWanted(),crop=centerCrop(video.videoWidth,video.videoHeight,portrait);resize(crop.w,crop.h);ctx.drawImage(video,crop.x,crop.y,crop.w,crop.h,0,0,canvas.width,canvas.height)}
 function drawDemo(t,dt){
   resize(640,480);const w=canvas.width,h=canvas.height;
+  if(mode!=='demo'){
   const bg=ctx.createLinearGradient(0,0,0,h);
   for(const [v,c] of [[0,'#0763d2'],[.31,'#32c8f9'],[.48,'#cffcff'],[.52,'#29bde2'],[.7,'#0085ba'],[1,'#003d83']])bg.addColorStop(v,c);
   ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
@@ -105,10 +105,16 @@ function drawDemo(t,dt){
   }
   const r=Math.min(w,h)*.096;bubble(.5,.34,r,true);
   bubble(.23,.23,r*.34);bubble(.74,.15,r*.5);bubble(.81,.34,r*.2);bubble(.16,.39,r*.15);
+  }
   if(mode==='demo'){
-    if(Math.random()<dt*.007&&drops.length<35){drops.push({x:.06+Math.random()*.88,y:.597+Math.random()*.02,v:.00055+Math.random()*.0007,len:.035+Math.random()*.09})}
-    for(const d of drops){d.y+=d.v*dt;ctx.strokeStyle='rgba(218,245,241,.95)';ctx.lineWidth=1.5+Math.random()*1.6;ctx.beginPath();ctx.moveTo(d.x*w,d.y*h);ctx.lineTo(d.x*w,(d.y+d.len)*h);ctx.stroke()}
-    drops=drops.filter(d=>d.y<1.08);
+    const night=ctx.createLinearGradient(0,0,w,h);
+    night.addColorStop(0,'#031533');night.addColorStop(.55,'#08436b');night.addColorStop(1,'#000f29');
+    ctx.fillStyle=night;ctx.fillRect(0,0,w,h);
+    ctx.save();ctx.shadowColor='#6eeeff';ctx.shadowBlur=5;ctx.lineCap='round';
+
+    if(Math.random()<dt*.007&&drops.length<35){drops.push({x:.06+Math.random()*.88,y:-.12,v:.0006+Math.random()*.00055,len:.065+Math.random()*.075})}
+    for(const d of drops){d.y+=d.v*dt;ctx.strokeStyle='#fff';ctx.lineWidth=w*.0055;ctx.beginPath();ctx.moveTo(d.x*w,d.y*h);ctx.lineTo(d.x*w,(d.y+d.len)*h);ctx.stroke()}
+    ctx.restore();drops=drops.filter(d=>d.y<1.08);
   }else{ctx.fillStyle='#eaffff';ctx.font='15px system-ui';ctx.textAlign='center';ctx.fillText('La lluvia se convierte en sonido',w/2,h*.86)}
 }
 function analyze(t){
@@ -160,8 +166,8 @@ function loop(t){
  try{
    if((mode==='camera'||mode==='file')&&video.readyState>=2&&video.videoWidth){
      renderVideo();
-     if(video.currentTime!==lastFrame){lastFrame=video.currentTime;analyze(t)}
-   }else{drawDemo(t,dt);if(mode==='demo')analyze(t)}
+     if(!video.paused&&!video.seeking&&video.currentTime!==lastFrame){lastFrame=video.currentTime;analyze(t)}
+   }else if(mode==='file'){ctx.fillStyle='#052647';ctx.fillRect(0,0,canvas.width,canvas.height)}else{drawDemo(t,dt);if(mode==='demo')analyze(t)}
    drawOverlay(t);if(recorder||recordPending)drawRecordOverlay(t);
  }catch(e){console.warn(e);if(mode!=='idle'){stop();showError(e)}}
  requestAnimationFrame(loop);
@@ -176,7 +182,7 @@ function drawRecordOverlay(t){
 function setRecordUI(active){$('rec').classList.toggle('recording',active);$('rec').textContent=active?'■ Terminar':'● Grabar IG';$('framing').disabled=active;$('recordTime').hidden=!active;$('rec').disabled=false;for(const id of ['camera','demo','load'])$(id).disabled=active}
 function recorderType(){const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];return types.find(t=>!MediaRecorder.isTypeSupported||MediaRecorder.isTypeSupported(t))||''}
 async function startRecording(){
-  clearError();if(mode==='idle'||mode==='loading'){showError('Primero activá la cámara, el simulador o un video.');return}
+  clearError();if(mode==='file'&&video.paused){showError('Reproducí el video antes de grabar.');return}if(mode==='idle'||mode==='loading'){showError('Primero activá la cámara, el simulador o un video.');return}
   if(typeof MediaRecorder==='undefined'||typeof canvas.captureStream!=='function'){showError('Este navegador no permite grabar la vista desde la web. Usá Safari actualizado, o la grabación de pantalla del Centro de control del iPhone.');return}
   $('rec').disabled=true;recordPending=true;previousFraming=$('framing').value;$('framing').value='portrait';setFrame(true);
   try{
