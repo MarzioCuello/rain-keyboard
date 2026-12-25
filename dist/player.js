@@ -30,7 +30,7 @@ function playLocal(){
 }
 function startFile(file){
  ++generation;release();clearError();mode='file';resetFrame();
- player.hidden=false;$('stop').textContent='Cerrar';$('hint').textContent='';
+ player.hidden=false;$('stop').textContent=tr('Cerrar');$('hint').textContent='';
  video.defaultMuted=true;video.muted=true;video.playsInline=true;video.loop=true;video.preload='auto';
  objectUrl=URL.createObjectURL(file);video.src=objectUrl;video.load();
  setStatus('Abriendo video…',true);transport();playLocal()
@@ -56,11 +56,11 @@ function panel(title,detail,items){
  const lid=section.firstChild, water=section.lastChild;
  section.querySelector('.pad').append(...items);
  const refresh=()=>section.querySelector('small').textContent=detail();
- document.addEventListener('input',refresh);document.addEventListener('change',refresh);
+ document.addEventListener('localechange',refresh);document.addEventListener('input',refresh);document.addEventListener('change',refresh);
  section.openPanel=on=>{lid.setAttribute('aria-expanded',String(on));section.classList.toggle('opened',on);water.toggleAttribute('inert',!on)};
  lid.onclick=()=>{
    const open=!section.classList.contains('opened');
-   for(const other of drawer.children)other.openPanel(other===section&&open);
+   for(const other of drawer.children)other.openPanel?.(other===section&&open);
    if(open&&drawer.scrollHeight>drawer.clientHeight){
      const target=()=>{drawer.scrollTop=section.offsetTop-drawer.offsetTop};
      requestAnimationFrame(target);water.addEventListener('transitionend',target,{once:true})
@@ -72,12 +72,13 @@ const [music,detection]=drawer.children;
 drawer.replaceChildren();
 const choice=id=>$(id).selectedOptions[0].textContent;
 panel('Instrumento',()=>choice('root').split(' ')[0]+' · '+choice('mode'),[...music.querySelectorAll('.row2')]);
-panel('Arpegiador',()=>$('arp').checked?$('arpCount').value+' notas · Por gota':'Apagado',[music.querySelector('.arpBox')]);
+panel('Arpegiador',()=>$('arp').checked?$('arpCount').value+tr(' notas · Por gota'):tr('Apagado'),[music.querySelector('.arpBox')]);
 panel('Detección',()=>$('sense').value+'%',[...detection.querySelectorAll('.field'),detection.querySelector('#gridToggle'),$('reset')]);
 panel('Sonido',()=>$('vol').value+'%',[...music.querySelectorAll('.field')]);
-const recording=panel('Grabación',()=>choice('framing'),[document.querySelector('.recordbar')]);
+const recordingDetail=()=>!$('recordTime').hidden?tr('● Grabando'):!$('share').hidden?tr('Compartir'):choice('framing');
+const recording=panel('Grabación',recordingDetail,[document.querySelector('.recordbar')]);
 panel('Guía rápida',()=>'',[document.querySelector('.help'),document.querySelector('footer')]);
+drawer.append(document.querySelector('.language'));
 new MutationObserver(()=>{
- const live=!$('recordTime').hidden;
- recording.querySelector('small').textContent=live?'● Grabando':!$('share').hidden?'Compartir':choice('framing')
+ recording.querySelector('small').textContent=recordingDetail()
 }).observe(recording.querySelector('.recordbar'),{attributes:true,subtree:true,attributeFilter:['hidden']});

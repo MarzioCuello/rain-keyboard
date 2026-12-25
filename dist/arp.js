@@ -4,7 +4,7 @@ function syncArp(){
  cancelArp();
  const enabled=$('arp').checked;
  $('arpOptions').hidden=!enabled;
- $('arpInfo').textContent=enabled?'La primera gota inicia el arpegio. Una nota más aguda lo hace subir un paso y una más grave lo hace bajar. Si se repite, suena el mismo paso. Al salir del rango, el arpegio vuelve por el otro extremo.':'Una nota por gota.';
+ $('arpInfo').textContent=tr(enabled?'La primera gota inicia el arpegio. Una nota más aguda lo hace subir un paso y una más grave lo hace bajar. Si se repite, suena el mismo paso. Al salir del rango, el arpegio vuelve por el otro extremo.':'Una nota por gota.');
 }
 $('arp').onchange=syncArp;
 $('arpScale').onchange=syncArp;

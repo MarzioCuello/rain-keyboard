@@ -68,3 +68,8 @@ input[type=range]{accent-color:#a2fa65}.help,footer{padding:14px 20px;background
 @media(prefers-reduced-motion:reduce){.water,.pad,.lid i{transition:none}}
 header #framing{order:-1;margin-left:auto;flex:none;width:185px;min-height:42px;font-size:15px}
 @media(max-width:760px){header #framing{width:153px;font-size:14px;min-height:36px;padding:4px 25px 4px 10px}header{gap:5px}header .mark{display:none}header h1{font-size:clamp(17px,5.6vw,23px)}}
+.language{display:flex;align-items:center;gap:15px;justify-content:space-between;color:white;text-shadow:0 1px 3px #003665;padding:9px 13px;background:#00437285;border:1px solid #fff9;border-radius:32px;flex:none}
+.language select{width:60%;font-size:16px;min-height:42px}
+.recordbar p{flex:1 0 100%;margin:4px 0;font-size:14px;text-shadow:0 1px 3px #003665}
+html[lang=en] .stage .controls button{padding-inline:6px}
+@media(max-width:380px){html[lang=en] .stage .controls button{font-size:12px;padding-inline:3px}}
