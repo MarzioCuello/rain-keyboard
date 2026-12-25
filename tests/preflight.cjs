@@ -87,3 +87,17 @@ test('stopping simulation before audio unlock prevents late playback',async()=>{
    if(mode!=='idle')throw Error('stale simulation')
  })()`)
 });
+test('simultaneous arpeggio hits follow strength and alternate ties without dropping notes',()=>{
+ const {run}=sandbox();
+ const order=run(`let result=[];hit=i=>result.push(i);$('arp').checked=true;
+ playFrame([0,1,2],[.4,.8,.6],100);
+ playFrame([0,1],[1,1],200);playFrame([0,1],[1,1],300);
+ $('arp').checked=false;playFrame([0,1],[.1,.9],400);result.join(',')`);
+ assert.equal(order,'1,2,0,1,0,0,1,0,1')
+});
+test('calibration respects the image boundary and keeps the handles apart',()=>{
+ const {run}=sandbox();
+ run(`$('band').value=24;points=[{x:.1,y:.96},{x:.8,y:.95}];syncHandles();
+ if(points[1].y!==.76||$('handle0x').max!==68||$('handle1x').min!==22)throw Error('bad range');
+ $('handle0y').value=35;$('handle0y').oninput();if(points[0].y!==.35||prev!==null)throw Error('stale line')`)
+});

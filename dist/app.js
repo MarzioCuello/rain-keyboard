@@ -55,9 +55,9 @@ function hit(i,velocity,t,detected=true){
 function setStatus(text,live=false){$('status').textContent=tr(text);$('dot').classList.toggle('live',live);$('stop').disabled=!live&&mode!=='loading';$('camera').disabled=mode==='loading'||recordPending||!!recorder;}
 function showError(e){$('error').textContent=tr(e?.message||String(e));$('error').style.display='block'}
 function clearError(){$('error').style.display='none'}
-function clearDetection(){invalidateView();cancelArp();prev=null;lastFrame=-1;lastAnalyze=0;states.forEach(s=>{s.last=-1e9;s.above=false;s.hold=0;s.score=0;s.lit=0});flash=[]}
+function clearDetection(){reverseTie=false;syncHandles();invalidateView();cancelArp();prev=null;lastFrame=-1;lastAnalyze=0;states.forEach(s=>{s.last=-1e9;s.above=false;s.hold=0;s.score=0;s.lit=0});flash=[]}
 function release(){$('player').hidden=true;$('stop').textContent=tr('Detener');cancelArp();if(stream){stream.getTracks().forEach(track=>track.stop());stream=null}video.pause();video.srcObject=null;video.removeAttribute('src');video.load();if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null}}
-function stop(){if(recorder||recordPending)finishRecording();generation++;release();mode='idle';clearDetection();setStatus('Listo para empezar');$('hint').textContent=tr('Alineá los extremos verdes con el goteo del toldo.')}
+function stop(){if(mode==='demo'){linePresets={};points=defaultLine(false,portraitWanted())}if(recorder||recordPending)finishRecording();generation++;release();mode='idle';clearDetection();setStatus('Listo para empezar');$('hint').textContent=tr('Alineá los extremos verdes con el goteo del toldo.')}
 async function startCamera(){
   const id=++generation;if(mode==='demo'){linePresets={};points=defaultLine(false,portraitWanted())};release();clearError();mode='loading';setStatus('Solicitando cámara…');try{
     await unlockAudio();if(id!==generation)return;
@@ -77,6 +77,22 @@ function pos(e){const r=canvas.getBoundingClientRect(), scale=Math.min(r.width/c
 canvas.addEventListener('pointerdown',e=>{const p=pos(e),dist=points.map(q=>Math.hypot((p.x-q.x)*canvas.width,(p.y-q.y)*canvas.height));drag=dist[0]<dist[1]?0:1;canvas.setPointerCapture(e.pointerId);movePoint(p)});
 canvas.addEventListener('pointermove',e=>{if(drag!==-1)movePoint(pos(e))});
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{drag=-1;clearDetection()});
+function syncHandles(){
+ const maxY=100-Number($('band').value);
+ points.forEach((p,i)=>{
+   p.y=Math.min(p.y,maxY/100);
+   for(const axis of ['x','y']){
+     const input=$('handle'+i+axis);
+     input.min=axis==='y'?0:i===0?1:Math.ceil(points[0].x*100+12-1e-8);
+     input.max=axis==='y'?maxY:i===0?Math.floor(points[1].x*100-12+1e-8):99;
+     input.value=Math.round(p[axis]*100);
+   }
+ })
+}
+for(const i of [0,1])for(const axis of ['x','y']){
+ const input=$('handle'+i+axis);
+ input.oninput=()=>{points[i][axis]=Number(input.value)/100;clearDetection()}
+}
 function movePoint(p){const other=points[1-drag], band=+$('band').value/100;points[drag]={x:drag===0?clamp(p.x,.01,other.x-.12):clamp(p.x,other.x+.12,.99),y:clamp(p.y,0,1-band)};clearDetection()}
 function lineY(x){const [a,b]=points;return a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x)}
 function landscapeWanted(){return $('framing').value==='landscape'||($('framing').value==='auto'&&!portraitWanted())}
@@ -137,6 +153,16 @@ function bandPlan(w,h,bh){
   return {x:left-3,top,width,height:bottom-top,starts,keys,bh,scores:new Float32Array(notes.length),gray:new Uint8Array(starts.length*bh)};
 }
 function luminance(d,j){return (d[j]*77+d[j+1]*150+d[j+2]*29)>>8}
+// Within a frame there are no sub-frame timestamps. Use signal strength,
+ // alternating exact ties, only for the reactive arpeggiator.
+let reverseTie=false;
+function playFrame(indices,scores,t){
+ if(indices.length>1&&$('arp').checked){
+   indices.sort((a,b)=>scores[b]-scores[a]||(reverseTie?b-a:a-b));
+   reverseTie=!reverseTie
+ }
+ for(const i of indices)hit(i,clamp(scores[i]/2,.25,1),t)
+}
 function analyze(t){
   if(t-lastAnalyze<25||drag!==-1)return;lastAnalyze=t;
   const w=raw.width,h=raw.height,bh=Math.max(6,Math.round(h*+$('band').value/100));
@@ -165,15 +191,17 @@ function analyze(t){
   if(fresh)return;
   // Exclude broad frame shifts and abrupt exposure variations.
   if(moving/Math.max(1,sampled)>.30){states.forEach(s=>{s.above=false;s.hold=0;s.score=0});return}
+  const triggered=[];
   const limit=1.8-sens*.92, delay=+$('delay').value, repeat=$('streamMode').value==='repeat';
   for(let i=0;i<states.length;i++){
     const s=states[i],v=scores[i], active=v>limit;
     s.score=.45*s.score+.55*v;
     if(active)s.hold=t+Math.min(130,delay*.7);
     const eligible=active&&(repeat||!s.above);
-    if(eligible&&t-s.last>=delay)hit(i,clamp(v/2,0.25,1),t);
+    if(eligible&&t-s.last>=delay)triggered.push(i);
     if(active)s.above=true;else if(t>s.hold)s.above=false;
   }
+  playFrame(triggered,scores,t);
 }
 function drawOverlay(t){
   const w=canvas.width,h=canvas.height,[a,b]=points,bh=+$('band').value/100*h,n=notes.length;

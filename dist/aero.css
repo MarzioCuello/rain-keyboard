@@ -73,3 +73,9 @@ header #framing{order:-1;margin-left:auto;flex:none;width:185px;min-height:42px;
 .recordbar p{flex:1 0 100%;margin:4px 0;font-size:14px;text-shadow:0 1px 3px #003665}
 html[lang=en] .stage .controls button{padding-inline:6px}
 @media(max-width:380px){html[lang=en] .stage .controls button{font-size:12px;padding-inline:3px}}
+
+#calibration{margin:4px 0 12px;font-size:14px}
+#calibration summary{cursor:pointer;padding:12px 4px;font-weight:600}
+#calibration label{display:block;margin:8px 0}
+#calibration input{display:block;width:100%;height:32px}
+:focus-visible{outline:3px solid white;outline-offset:2px}

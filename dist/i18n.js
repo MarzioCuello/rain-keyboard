@@ -1,5 +1,10 @@
 // Spanish is the source language. Keep the system preference separate from the resolved locale.
 const translations = {
+ 'Ajuste fino de la línea':'Fine-tune detection line',
+ 'Posición horizontal · extremo izquierdo':'Left handle · horizontal position',
+ 'Altura · extremo izquierdo':'Left handle · height',
+ 'Posición horizontal · extremo derecho':'Right handle · horizontal position',
+ 'Altura · extremo derecho':'Right handle · height',
  "activá la cámara trasera y mantené el celular fijo, en vertical u horizontal. En vertical se recorta el centro a formato 9:16. Arrastrá los dos círculos verdes para que la franja quede justo debajo del borde inclinado del toldo, sin incluir el techo. Cada división es una nota, de grave a aguda. Si toca por movimiento del fondo, bajá la sensibilidad y estrechá la franja. Tocá las teclas para probar el sonido. Elegí la orientación arriba. En Grabación, podés guardar o compartir la imagen del instrumento con el sonido del piano.":'Keep the camera steady. Drag the two handles just below the dripping edge. Each zone plays a note from low to high. Reduce sensitivity or narrow the band if the background triggers notes. Tap the keys to test the sound. Choose orientation at the top. Recording captures the instrument view and piano audio.',
  'Piano de lluvia':'Rain Keyboard',
  'Orientación del video':'Video orientation','Orientación auto':'Auto orientation',

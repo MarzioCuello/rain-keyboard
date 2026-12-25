@@ -73,7 +73,7 @@ drawer.replaceChildren();
 const choice=id=>$(id).selectedOptions[0].textContent;
 panel('Instrumento',()=>choice('root').split(' ')[0]+' · '+choice('mode'),[...music.querySelectorAll('.row2')]);
 panel('Arpegiador',()=>$('arp').checked?$('arpCount').value+tr(' notas · Por gota'):tr('Apagado'),[music.querySelector('.arpBox')]);
-panel('Detección',()=>$('sense').value+'%',[...detection.querySelectorAll('.field'),detection.querySelector('#gridToggle'),$('reset')]);
+panel('Detección',()=>$('sense').value+'%',[...detection.querySelectorAll('.field'),detection.querySelector('#calibration'),detection.querySelector('#gridToggle'),$('reset')]);
 panel('Sonido',()=>$('vol').value+'%',[...music.querySelectorAll('.field')]);
 const recordingDetail=()=>!$('recordTime').hidden?tr('● Grabando'):!$('share').hidden?tr('Compartir'):choice('framing');
 const recording=panel('Grabación',recordingDetail,[document.querySelector('.recordbar')]);

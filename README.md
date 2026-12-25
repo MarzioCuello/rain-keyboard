@@ -1,7 +1,7 @@
 # rain-keyboard
 Kinda literally a rain keyboard
 
-[MIT](LICENSE) · [Contributing / Contribuir](CONTRIBUTING.md) · [Revisión y plan de salida](PRE_RELEASE.md)
+[**Live test**](https://piano-de-lluvia-sdw4mu.bichopragmatico.chatgpt.site) · [1.0.0](CHANGELOG.md) · [MIT](LICENSE) · [Contributing / Contribuir](CONTRIBUTING.md) · [Revisión y plan de salida](PRE_RELEASE.md)
 
 ## Rain Keyboard
 
@@ -11,7 +11,7 @@ Turn raindrops into live piano notes in your browser. Start with **Simulate**, t
 python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
-Open [localhost:8000](http://localhost:8000). The language selector at the bottom follows the first supported browser language, falling back to English. A manual choice is stored locally when available. Use HTTPS for remote camera access. Recording captures the instrument canvas and piano; it stops at the first data block reaching 3 minutes or 96 MiB. Save your clip before recording again.
+Open [localhost:8000](http://localhost:8000). Fine-tune the detection line with the sliders under Detection. The language selector at the bottom follows the first supported browser language, falling back to English. A manual choice is stored locally when available. Use HTTPS for remote camera access. Recording captures the instrument canvas and piano; it stops at the first data block reaching 3 minutes or 96 MiB. Save your clip before recording again.
 
 ## Piano de lluvia
 
@@ -44,7 +44,7 @@ Optional CI / Integración continua opcional: copy `preflight.example.yml` to `.
 ### Probar y editar
 
 1. Tocá **Simular** y comprobá que las gotas iluminen teclas y suenen. También podés tocar el teclado.
-2. En **Instrumento**, elegí tonalidad, escala y extensión. En **Arpegiador**, cada detección avanza un paso según la dirección de las últimas dos notas. Una tecla repetida conserva el paso.
+2. En **Detección → Ajuste fino de la línea** podés mover los extremos con teclado. En **Instrumento**, elegí tonalidad, escala y extensión. En **Arpegiador**, cada detección avanza un paso según la dirección de las últimas dos notas. Una tecla repetida conserva el paso.
 3. Para usar **Cámara**, permití el acceso y alineá la franja debajo del toldo. Para usarla desde otro dispositivo, serví la carpeta `dist` por HTTPS. El servidor local de arriba solo acepta conexiones desde la notebook.
 4. **Abrir video** reproduce un archivo local sin su audio original. **Grabación** captura el lienzo y el piano en los navegadores compatibles.
 5. Editá directamente los archivos en `dist/` y recargá el navegador. Esa carpeta contiene el código fuente.
