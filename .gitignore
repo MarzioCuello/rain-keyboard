@@ -1,0 +1,10 @@
+.DS_Store
+Thumbs.db
+.env
+.env.*
+node_modules/
+*.mp4
+*.mov
+*.webm
+*.MOV
+*.MP4
