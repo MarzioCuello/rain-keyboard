@@ -7,7 +7,7 @@ let portraitFrame=null, linePresets={}, recorder=null, recordStream=null, record
 let points=defaultLine(false), notes=[], states=[], count=0, recent=[], mode='idle', stream=null, objectUrl=null, audio=null, master=null, compressor=null, voices=new Set(), prev=null, lastFrame=-1, lastAnalyze=0, previousTick=0, drops=[], flash=[], grid=true, drag=-1, generation=0;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), midiName=m=>names[m%12]+(Math.floor(m/12)-1);
 function updateNotes(){
- if($('mode').value==='chromatic')$('arp').checked=false;
+
  syncArp();flash=[];recent=[];$('last').textContent='—';
   const root=+ $('root').value, start=(+$('octave').value+1)*12+root, octaves=+$('range').value, intervals=modes[$('mode').value];
   notes=[];for(let o=0;o<octaves;o++)for(const i of intervals)notes.push(start+i+o*12);$('keys').classList.toggle('dense',notes.length>16);
@@ -41,13 +41,13 @@ function playNote(m,velocity){
   setTimeout(()=>{voice.disconnect();voices.delete(voice)},(dur*1.8+.15)*1000);
 }
 function soundKey(i,midi,velocity,t){
- states[i].lit=t+170;playNote(midi,velocity);flash.push({i,t});
+ if(states[i]){states[i].lit=t+170;flash.push({i,t})}playNote(midi,velocity);
  const name=midiName(midi);recent=[name,...recent.filter(x=>x!==name)].slice(0,4);$('last').textContent=recent.join(' · ');
 }
 function hit(i,velocity,t,detected=true){
  if(!states[i])return;
  if(detected){states[i].last=t;count++;$('counter').textContent=count+(count===1?' gota':' gotas')}
- if($('arp').checked&&$('mode').value!=='chromatic')arpeggiate(i,velocity,!detected);
+ if($('arp').checked)arpeggiate(i,velocity,!detected);
  else soundKey(i,notes[i],velocity,t)
 }
 function setStatus(text,live=false){$('status').textContent=text;$('dot').classList.toggle('live',live);$('stop').disabled=!live&&mode!=='loading';$('camera').disabled=mode==='loading';}
