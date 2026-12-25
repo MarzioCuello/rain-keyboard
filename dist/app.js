@@ -7,6 +7,7 @@ let portraitFrame=null, linePresets={}, recorder=null, recordStream=null, record
 let points=defaultLine(false), notes=[], states=[], count=0, recent=[], mode='idle', stream=null, objectUrl=null, audio=null, master=null, compressor=null, voices=new Set(), prev=null, lastFrame=-1, lastAnalyze=0, previousTick=0, drops=[], flash=[], grid=true, drag=-1, generation=0;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), midiName=m=>names[m%12]+(Math.floor(m/12)-1);
 function updateNotes(){
+ invalidateView();
 
  syncArp();flash=[];recent=[];$('last').textContent='—';
   const root=+ $('root').value, start=(+$('octave').value+1)*12+root, octaves=+$('range').value, intervals=modes[$('mode').value];
@@ -53,7 +54,7 @@ function hit(i,velocity,t,detected=true){
 function setStatus(text,live=false){$('status').textContent=text;$('dot').classList.toggle('live',live);$('stop').disabled=!live&&mode!=='loading';$('camera').disabled=mode==='loading';}
 function showError(e){$('error').textContent=e?.message||String(e);$('error').style.display='block'}
 function clearError(){$('error').style.display='none'}
-function clearDetection(){cancelArp();prev=null;lastFrame=-1;lastAnalyze=0;states.forEach(s=>{s.last=-1e9;s.above=false;s.hold=0;s.score=0;s.lit=0});flash=[]}
+function clearDetection(){invalidateView();cancelArp();prev=null;lastFrame=-1;lastAnalyze=0;states.forEach(s=>{s.last=-1e9;s.above=false;s.hold=0;s.score=0;s.lit=0});flash=[]}
 function release(){$('player').hidden=true;$('stop').textContent='Detener';cancelArp();if(stream){stream.getTracks().forEach(track=>track.stop());stream=null}video.pause();video.srcObject=null;video.removeAttribute('src');video.load();if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null}}
 function stop(){if(recorder)finishRecording();generation++;release();mode='idle';clearDetection();setStatus('Listo para empezar');$('hint').textContent='Alineá los extremos verdes con el goteo del toldo.'}
 async function startCamera(){
@@ -68,7 +69,7 @@ async function startCamera(){
 }
 async function startDemo(){generation++;release();clearError();try{await unlockAudio()}catch(e){showError(e);return}mode='demo';resetFrame();drops=Array.from({length:6},(_,i)=>({x:.09+i*.16,y:.1+i*.116,v:.00092,len:.105}));clearDetection();setStatus('Simulación',true);$('hint').textContent='Gotas simuladas · ajustá la escala o la línea.'}
 $('camera').onclick=startCamera;$('demo').onclick=startDemo;$('stop').onclick=stop;$('load').onclick=()=>{unlockAudio().catch(()=>{});$('file').value='';$('file').click()};$('file').onchange=e=>{if(e.target.files[0])startFile(e.target.files[0])};
-$('reset').onclick=()=>{resetFrame()};$('gridToggle').onclick=()=>{grid=!grid;$('gridToggle').setAttribute('aria-pressed',String(grid));$('gridToggle').textContent=grid?'Ocultar zonas':'Mostrar zonas'};
+$('reset').onclick=()=>{resetFrame()};$('gridToggle').onclick=()=>{grid=!grid;invalidateView();$('gridToggle').setAttribute('aria-pressed',String(grid));$('gridToggle').textContent=grid?'Ocultar zonas':'Mostrar zonas'};
 ['root','mode','octave','range'].forEach(id=>$(id).addEventListener('change',updateNotes));
 for(const id of ['vol','sustain','sense','band','delay'])$(id).addEventListener('input',()=>{const v=+$(id).value;$(id+'Out').textContent=id==='sustain'?(v/100).toFixed(1).replace('.',',')+' s':id==='delay'?v+' ms':v+'%';if(id==='vol'&&master)master.gain.setTargetAtTime(v/100*.45,audio.currentTime,.02);if(id==='band')clearDetection()});
 function pos(e){const r=canvas.getBoundingClientRect(), scale=Math.min(r.width/canvas.width,r.height/canvas.height), w=canvas.width*scale,h=canvas.height*scale;return {x:clamp((e.clientX-r.left-(r.width-w)/2)/w,0,1),y:clamp((e.clientY-r.top-(r.height-h)/2)/h,0,1)}}
@@ -118,28 +119,47 @@ function drawDemo(t,dt){
     ctx.restore();drops=drops.filter(d=>d.y<1.08);
   }else{ctx.fillStyle='#eaffff';ctx.font='15px system-ui';ctx.textAlign='center';ctx.fillText('La lluvia se convierte en sonido',w/2,h*.86)}
 }
+function bandPlan(w,h,bh){
+  const [a,b]=points, left=Math.max(4,Math.floor(a.x*w)),right=Math.min(w-5,Math.ceil(b.x*w));
+  const starts=new Int32Array(right-left),keys=new Uint8Array(right-left);
+  let top=h,bottom=0;
+  for(let x=left;x<right;x++){
+    const y=clamp(Math.round(lineY(x/w)*h),1,h-bh-2);
+    starts[x-left]=y;top=Math.min(top,y);bottom=Math.max(bottom,y+bh);
+    keys[x-left]=clamp(Math.floor((x/w-a.x)/(b.x-a.x)*notes.length),0,notes.length-1);
+  }
+  // Include the three pixels on either side used to measure local contrast.
+  const width=right-left+6;
+  for(let i=0;i<starts.length;i++)starts[i]=4*((starts[i]-top)*width+i+3);
+  return {x:left-3,top,width,height:bottom-top,starts,keys,bh,scores:new Float32Array(notes.length),gray:new Uint8Array(starts.length*bh)};
+}
+function luminance(d,j){return (d[j]*77+d[j+1]*150+d[j+2]*29)>>8}
 function analyze(t){
   if(t-lastAnalyze<25||drag!==-1)return;lastAnalyze=t;
-  rc.drawImage(canvas,0,0,raw.width,raw.height);
-  const w=raw.width,h=raw.height,d=rc.getImageData(0,0,w,h).data, gray=new Uint8Array(w*h);
-  for(let k=0,j=0;k<gray.length;k++,j+=4)gray[k]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
-  if(!prev||prev.length!==gray.length){prev=gray;return}
-  const [a,b]=points, x0=Math.max(4,Math.floor(a.x*w)),x1=Math.min(w-5,Math.ceil(b.x*w)),bh=Math.max(6,Math.round(h*+$('band').value/100)),sens=+$('sense').value/100, threshold=37-23*sens, contrast=44-23*sens, peak=88-50*sens, minVertical=Math.max(2,Math.round(bh*(.37-.14*sens)));
-  const scores=new Float32Array(notes.length);let moving=0,sampled=0;
-  for(let x=x0;x<x1;x++){
-    const sy=clamp(Math.round(lineY(x/w)*h),1,h-bh-2);
+  const w=raw.width,h=raw.height,bh=Math.max(6,Math.round(h*+$('band').value/100));
+  const fresh=!prev||prev.bh!==bh||prev.scores.length!==notes.length;
+  if(fresh)prev=bandPlan(w,h,bh);
+  const {x,top,width,height,starts,keys,scores,gray}=prev;
+  rc.drawImage(canvas,0,0,w,h);
+  const d=rc.getImageData(x,top,width,height).data;
+  const sens=+$('sense').value/100, threshold=37-23*sens, contrast=44-23*sens, peak=88-50*sens, minVertical=Math.max(2,Math.round(bh*(.37-.14*sens)));
+  scores.fill(0);
+  let moving=0,sampled=0;
+  for(let col=0;col<starts.length;col++){
     let evidence=0,strongest=0,vertical=0,maxVertical=0;
-    for(let y=sy;y<sy+bh;y++){
-      const p=y*w+x,lum=gray[p],delta=lum-prev[p],near=(gray[p-3]+gray[p+3])/2,thin=lum-near;
-      sampled++;if(Math.abs(delta)>threshold*1.7)moving++;
-      if(delta>threshold&&thin>contrast){evidence+=Math.min(2.8,delta/(threshold+3));strongest=Math.max(strongest,thin);vertical++;maxVertical=Math.max(maxVertical,vertical)}else vertical=0;
+    for(let j=starts[col],end=j+bh*width*4;j<end;j+=width*4){
+      const lum=luminance(d,j),delta=lum-gray[sampled];
+      gray[sampled++]=lum;
+      if(Math.abs(delta)>threshold*1.7)moving++;
+      if(delta<=threshold){vertical=0;continue}
+      const thin=lum-(luminance(d,j-12)+luminance(d,j+12))/2;
+      if(thin>contrast){evidence+=Math.min(2.8,delta/(threshold+3));strongest=Math.max(strongest,thin);vertical++;maxVertical=Math.max(maxVertical,vertical)}else vertical=0;
     }
     if(evidence<2.2||maxVertical<minVertical||strongest<peak)continue;
-    const i=clamp(Math.floor((x/w-a.x)/(b.x-a.x)*notes.length),0,notes.length-1);
-    const v=evidence/Math.max(4,bh*.46)+strongest/220;
+    const i=keys[col],v=evidence/Math.max(4,bh*.46)+strongest/220;
     scores[i]=Math.max(scores[i],v);
   }
-  prev=gray;
+  if(fresh)return;
   // Exclude broad frame shifts and abrupt exposure variations.
   if(moving/Math.max(1,sampled)>.30){states.forEach(s=>{s.above=false;s.hold=0;s.score=0});return}
   const limit=1.8-sens*.92, delay=+$('delay').value, repeat=$('streamMode').value==='repeat';
@@ -160,16 +180,31 @@ function drawOverlay(t){
   for(const p of points){ctx.beginPath();ctx.arc(p.x*w,p.y*h,Math.max(9,w*.013),0,Math.PI*2);ctx.fillStyle='#a4f5d8';ctx.fill();ctx.strokeStyle='#16483e';ctx.lineWidth=2;ctx.stroke()}
   flash=flash.filter(f=>t-f.t<450);for(const f of flash){const x=a.x+(b.x-a.x)*(f.i+.5)/n,y=lineY(x),age=(t-f.t)/450;ctx.globalAlpha=1-age;ctx.strokeStyle='#b4ffdd';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x*w,y*h+bh*.5,4+age*23,0,Math.PI*2);ctx.stroke()}
   ctx.restore();
-  Array.from($('keys').children).forEach((k,i)=>k.classList.toggle('active',states[i].lit>t));
+  const buttons=$('keys').children;
+  for(let i=0;i<states.length;i++){
+    const active=states[i].lit>t;
+    if(active!==!!states[i].illuminated){buttons[i].classList.toggle('active',active);states[i].illuminated=active}
+  }
 }
+let viewDirty=true,paintedMode='';
+function invalidateView(){viewDirty=true}
+for(const event of ['loadeddata','seeked','pause','resize','playing'])video.addEventListener(event,invalidateView);
+window.addEventListener('resize',invalidateView);
+document.addEventListener('visibilitychange',invalidateView);
 function loop(t){
  const dt=Math.min(60,t-(previousTick||t));previousTick=t;
+ const still=mode==='idle'||(mode==='file'&&video.paused&&!video.seeking);
+ if(still&&!viewDirty&&paintedMode===mode&&!flash.length&&!recorder&&!recordPending){
+   requestAnimationFrame(loop);return
+ }
+ paintedMode=mode;
+ viewDirty=false;
  try{
    if((mode==='camera'||mode==='file')&&video.readyState>=2&&video.videoWidth){
      renderVideo();
      if(!video.paused&&!video.seeking&&video.currentTime!==lastFrame){lastFrame=video.currentTime;analyze(t)}
    }else if(mode==='file'){ctx.fillStyle='#052647';ctx.fillRect(0,0,canvas.width,canvas.height)}else{drawDemo(t,dt);if(mode==='demo')analyze(t)}
-   drawOverlay(t);if(recorder||recordPending)drawRecordOverlay(t);
+   drawOverlay(t);if(recorder||recordPending){drawRecordOverlay(t);invalidateView()}
  }catch(e){console.warn(e);if(mode!=='idle'){stop();showError(e)}}
  requestAnimationFrame(loop);
 }
